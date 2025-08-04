@@ -1,5 +1,3 @@
-#app/main.py
-
 import sys
 import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -58,20 +56,20 @@ if user_profile:
     st.subheader("🧠 Your Health Constraints")
     st.json(constraints)
 
-    # Optional: Manual calorie slider (based on constraints)
+    # Optional: Manual calorie slider
     st.subheader("⚙️ Optional: Adjust Your Calorie Preference")
     min_cal, max_cal = st.slider(
         "Filter by Calories (Manual)", 100, 1000,
         (constraints["calorie_range"][0], constraints["calorie_range"][1])
     )
 
-    # Filter based on calorie range
+    # Filter by calories
     filtered_df = df[
         (df["Calories_clean"] >= min_cal) &
         (df["Calories_clean"] <= max_cal)
     ]
 
-    # Clean tag matching for safety
+    # Tag filtering
     def tag_safe(row):
         tags = str(row["Tags"]).lower().replace(" ", "").split(",")
         for avoid in constraints["avoid_tags"]:
@@ -79,7 +77,6 @@ if user_profile:
                 return False
         return True
 
-    # Apply tag filter
     filtered_df = filtered_df[filtered_df.apply(tag_safe, axis=1)]
 
     if filtered_df.empty:
@@ -104,27 +101,45 @@ if user_profile:
                     st.markdown(f"Calories: {row['Calories']} | Tags: {row['Tags']}")
                     st.markdown(f"**Health Score:** {round(row['Health Score'], 2)}")
 
-        # Optional: Like/Dislike Buttons (limit to top 10)
+        # -----------------------------
+        # ✅ Feedback with Session State
+        # -----------------------------
         st.markdown("---")
         st.subheader("👍 Feedback (Like / Dislike)")
+
+        if "feedback" not in st.session_state:
+            st.session_state["feedback"] = {}
+
         for i, row in filtered_df.head(5).iterrows():
-            st.write(f"🍽️ {row['Dish Name']} - Score: {row['Health Score']}")
+            dish_name = row["Dish Name"]
+            st.write(f"🍽️ {dish_name} - Score: {row['Health Score']}")
+
             col1, col2 = st.columns(2)
-            if col1.button(f"👍 Like {i}"):
-                st.success(f"You liked: {row['Dish Name']}")
-            if col2.button(f"👎 Dislike {i}"):
-                st.warning(f"You disliked: {row['Dish Name']}")
+            like_key = f"like_{i}"
+            dislike_key = f"dislike_{i}"
+
+            if col1.button(f"👍 Like {i}", key=like_key):
+                st.session_state["feedback"][dish_name] = "Liked"
+            if col2.button(f"👎 Dislike {i}", key=dislike_key):
+                st.session_state["feedback"][dish_name] = "Disliked"
+
+        if st.session_state["feedback"]:
+            st.success("✅ Your feedback so far:")
+            st.json(st.session_state["feedback"])
 
         # -------------------------
-        # ✅ Phase 4: Weekly Meal Plan (Calendar View)
+        # ✅ Phase 4: Weekly Meal Plan
         # -------------------------
         st.markdown("---")
         st.subheader("📅 Weekly Meal Plan (Auto Generated)")
 
         if "meal_plan" not in st.session_state:
             st.session_state["meal_plan"] = None
+        if "generate_plan_clicked" not in st.session_state:
+            st.session_state["generate_plan_clicked"] = False
 
         if st.button("🪄 Generate Weekly Plan"):
+            st.session_state["generate_plan_clicked"] = True
             st.session_state["meal_plan"] = generate_meal_plan(filtered_df)
 
         if st.session_state["meal_plan"] is not None:
@@ -143,3 +158,66 @@ if user_profile:
             st.subheader("📊 Daily Nutrition Summary")
             summary = st.session_state["meal_plan"].groupby("Day")[["Calories"]].sum().reset_index()
             st.dataframe(summary)
+
+import streamlit as st
+
+# ---------------------- Session State Init ---------------------
+if 'page' not in st.session_state:
+    st.session_state.page = 'Home'
+
+if 'liked' not in st.session_state:
+    st.session_state.liked = False
+
+def navigate(page_name):
+    st.session_state.page = page_name
+
+# ---------------------- Sidebar Navigation ---------------------
+with st.sidebar:
+    st.title("🍽️ NutriMate")
+    st.button("🏠 Home", on_click=navigate, args=("Home",))
+    st.button("📝 Health Form", on_click=navigate, args=("Health Form",))
+    st.button("📋 Weekly Plan", on_click=navigate, args=("Weekly Plan",))
+    st.button("💡 Recommendations", on_click=navigate, args=("Recommendations",))
+
+# ---------------------- Dummy Functions ---------------------
+def health_form():
+    st.title("📝 Health Details Form")
+    age = st.number_input("Enter your age:", min_value=1, max_value=100)
+    weight = st.number_input("Enter your weight (kg):")
+    height = st.number_input("Enter your height (cm):")
+    activity = st.selectbox("Activity Level", ["Low", "Medium", "High"])
+    st.success("Form submitted successfully!")
+
+def generate_meal_plan():
+    st.title("📋 Weekly Meal Plan")
+    st.write("Here's your custom weekly meal plan based on your profile:")
+    if st.button("👍 Like this plan"):
+        st.session_state.liked = not st.session_state.liked
+        st.success("Liked!" if st.session_state.liked else "Unliked!")
+
+def recommendations():
+    st.title("💡 Dish Recommendations")
+    st.write("Here are some healthy dishes for you:")
+    st.markdown("- 🥗 Quinoa Salad")
+    st.markdown("- 🍜 Veggie Noodle Bowl")
+    st.markdown("- 🍛 Paneer Bhurji with Multigrain Roti")
+
+# ---------------------- Page Routing ---------------------
+if st.session_state.page == "Home":
+    st.title("🏠 Welcome to NutriMate")
+    st.write("Your personalized meal planner and nutrition assistant.")
+    if st.button("📝 Fill Health Form"):
+        st.session_state.page = "Health Form"
+    if st.button("📋 Generate Weekly Plan"):
+        st.session_state.page = "Weekly Plan"
+    if st.button("💡 View Recommendations"):
+        st.session_state.page = "Recommendations"
+
+elif st.session_state.page == "Health Form":
+    health_form()
+
+elif st.session_state.page == "Weekly Plan":
+    generate_meal_plan()
+
+elif st.session_state.page == "Recommendations":
+    recommendations()
